@@ -1912,7 +1912,7 @@ function renderChart(){
     host.innerHTML=`<div class="emptyart"><span class="eyebrow">No city yet</span><h3>Your chart, moved to any city</h3>
       <p class="body dim">Search a city above. Your natal chart is re-housed for it and read in the corpus v${CORPUS_VERSION} order: internal evaluation, a daily life portrait, the Ascendant and Midheaven, aspects to the angles and planets in houses.</p>
       <p class="small">You can also open a chart from any city card in Top Ten or My List.</p></div>`;
-    renderWheel(null);rh.hidden=true;we.hidden=false;chartGen++;updateSheetSub();return;
+    renderWheel(null);rh.hidden=true;we.hidden=false;document.getElementById('shotBtn').disabled=true;chartGen++;updateSheetSub();return;
   }
   const p=chartPlace,ch=relocatedChart(p.lat,p.lng),r=corpusAt(p.lat,p.lng),cfgs=chartConfigs(ch,r);
   const cur=curatedFor(p),region=cur?cur.region:regionLabel(p);
@@ -1933,12 +1933,75 @@ function renderChart(){
     body.hidden=!open;b.setAttribute('aria-expanded',String(open));
   }));
   renderWheel(ch);
-  rh.hidden=false;document.getElementById('rehousedCity').textContent=p.n;we.hidden=true;
+  rh.hidden=false;document.getElementById('rehousedCity').textContent=p.n;we.hidden=true;document.getElementById('shotBtn').disabled=false;
   document.getElementById('wheel').setAttribute('aria-label',`Relocation chart wheel for ${p.n}. Ascendant ${fmtLon(ch.angles.ASC)}, Midheaven ${fmtLon(ch.angles.MC)}.`);
   const gen=++chartGen;
   enrichChart(p,ch,r,cfgs,gen);
   updateSheetSub();
 }
+/* ---------- Save the relocation chart as a PNG ----------
+   The wheel SVG is drawn onto a canvas under a small header (city, birth data). An SVG drawn as an
+   image cannot load web fonts, so the fonts it uses are fetched from Google Fonts and embedded. */
+let wheelFontCSS=null;
+async function wheelFonts(){
+  if(wheelFontCSS!==null)return wheelFontCSS;
+  try{
+    const url='https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+Symbols:wght@400;500&display=block';
+    let css=await (await fetch(url)).text();
+    const urls=[...new Set(css.match(/https:\/\/fonts\.gstatic\.com\/[^)'"]+/g)||[])];
+    await Promise.all(urls.map(async u=>{
+      const b=await (await fetch(u)).blob();
+      const d=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b);});
+      css=css.split(u).join(d);
+    }));
+    wheelFontCSS=css;
+  }catch(e){wheelFontCSS='';}                       // offline: export with system fonts
+  return wheelFontCSS;
+}
+function loadImg(src){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src;});}
+async function saveChartImage(){
+  const btn=document.getElementById('shotBtn'),src=document.getElementById('wheel');
+  if(!chartPlace||!src||btn.getAttribute('aria-busy')==='true')return;
+  btn.setAttribute('aria-busy','true');
+  try{
+    const svg=src.cloneNode(true),vb=src.viewBox.baseVal;
+    svg.setAttribute('xmlns','http://www.w3.org/2000/svg');
+    svg.setAttribute('width',vb.width);svg.setAttribute('height',vb.height);
+    svg.removeAttribute('style');svg.removeAttribute('class');
+    const css=await wheelFonts();
+    if(css){const st=document.createElementNS('http://www.w3.org/2000/svg','style');st.textContent=css;svg.insertBefore(st,svg.firstChild);}
+    const svgURL=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));
+    let img;try{img=await loadImg(svgURL);}finally{URL.revokeObjectURL(svgURL);}
+    try{await document.fonts.ready;}catch(e){}
+
+    const S=3,W=600,PAD=32,HEAD=112,FOOT=40,WH=W-PAD*2,H=HEAD+WH+FOOT;  // CSS px, drawn at 3x
+    const cv=document.createElement('canvas');cv.width=W*S;cv.height=H*S;
+    const g=cv.getContext('2d');g.scale(S,S);
+    const cs=getComputedStyle(document.documentElement),v=n=>cs.getPropertyValue(n).trim();
+    g.fillStyle=v('--void')||'#08090D';g.fillRect(0,0,W,H);
+    g.textBaseline='alphabetic';
+    g.fillStyle=v('--s400');g.font=`500 11px ${v('--f-mono')}`;
+    g.fillText('RELOCATION CHART / PLACIDUS / TROPICAL',PAD,PAD+12);
+    g.fillStyle=v('--s100');g.font=`600 28px ${v('--f-display')}`;
+    const place=[chartPlace.n,chartPlace.a,countryName(chartPlace.c)].filter(Boolean);
+    g.fillText(place[0],PAD,PAD+48);
+    g.fillStyle=v('--s300');g.font=`400 14px ${v('--f-body')}`;
+    g.fillText([place.slice(1).join(', '),`${BIRTH.name}: ${birthLine(' / ')}`].filter(Boolean).join('  ·  '),PAD,PAD+72);
+    g.drawImage(img,PAD,HEAD,WH,WH);
+    g.fillStyle=v('--s500');g.font=`500 11px ${v('--f-mono')}`;
+    g.fillText('ECLIPTICA',PAD,H-PAD/2-4);
+    g.textAlign='right';g.fillText(`${chartPlace.lat.toFixed(2)}°, ${chartPlace.lng.toFixed(2)}°`,W-PAD,H-PAD/2-4);
+
+    const blob=await new Promise(ok=>cv.toBlob(ok,'image/png'));
+    const name=`ecliptica-chart-${deaccent(chartPlace.n).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'city'}.png`;
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  }catch(e){
+    console.error(e);alert('Sorry, the chart image could not be created in this browser.');
+  }finally{btn.removeAttribute('aria-busy');}
+}
+document.getElementById('shotBtn').addEventListener('click',saveChartImage);
 const CHART_KEY='astro:chart:city';
 (function initChart(){
   const inp=document.getElementById('chartInput'),sug=document.getElementById('chartSug');
