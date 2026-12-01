@@ -1300,7 +1300,7 @@ function setTab(t){
   viewTitle.textContent=VIEW_TITLE[t];document.getElementById('viewCap').textContent=VIEW_CAP[t];sheetTitle.textContent=VIEW_TITLE[t];sideEl.setAttribute('aria-label',VIEW_TITLE[t]);
   Object.entries(panels).forEach(([k,el])=>el.hidden=k!==t);
   const isChart=(t==='chart');
-  mapcard.hidden=isChart;chartcardEl.hidden=!isChart;legendEl.hidden=isChart;chartkeyEl.hidden=!isChart;agSync();
+  mapcard.hidden=isChart;chartcardEl.hidden=!isChart;legendEl.hidden=isChart;chartkeyEl.hidden=!isChart;if(isChart)requestAnimationFrame(placeCornerGrid);else agSync();
   featuredLayer.style('display',t==='featured'?null:'none');
   customLayer.style('display',t==='custom'?null:'none');
   compareLayer.style('display',t==='compare'?null:'none');
@@ -1477,7 +1477,7 @@ function makeCitySearch(input,sug,onPick){
 })();
 
 // ---- relocation chart ----
-let chartPlace=null, chartGen=0;
+let chartPlace=null, chartGen=0, lastChart=null;
 const ANGLE_ICON={
   ASC:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><line x1="2.5" y1="19.5" x2="21.5" y2="19.5"/><path d="M5 19 L17.5 6.5"/><path d="M11.5 6.5 L17.5 6.5 L17.5 12.5"/></svg>',
   MC:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="4.5" x2="20" y2="4.5"/><path d="M12 21 L12 8"/><path d="M7.5 12.5 L12 8 L16.5 12.5"/></svg>'
@@ -1906,9 +1906,12 @@ function gridAspect(A,B){
   CHART_ASPECTS.forEach(a=>{const o=Math.abs(s-a.angle);if(o<=allow&&(!best||o<best.orb))best={aspect:a.name,orb:o};});
   return best;
 }
-function aspectGridHTML(ch){
-  const bodies=ch.planets.map(p=>({name:p.name,key:p.name,lon:p.lon,glyph:PMETA[p.name].glyph,color:PMETA[p.name].color}))
+function gridBodies(ch){
+  return ch.planets.map(p=>({name:p.name,key:p.name,lon:p.lon,glyph:PMETA[p.name].glyph,color:PMETA[p.name].color}))
     .concat([{name:'Ascendant',key:'ANGLE',lon:ch.angles.ASC,ab:'ASC',angle:true},{name:'Midheaven',key:'ANGLE',lon:ch.angles.MC,ab:'MC',angle:true}]);
+}
+function aspectGridHTML(ch){
+  const bodies=gridBodies(ch);
   const N=bodies.length;let H='',count=0;
   for(let r=0;r<N;r++){
     for(let c=0;c<N;c++){
@@ -1930,14 +1933,72 @@ function aspectGridHTML(ch){
     `<div class="agwrap"><div class="ag" style="--agn:${N}" role="group" aria-label="Aspect grid: aspects between planets and the relocated Ascendant and Midheaven">${H}</div></div>`+
     `<div class="agkey">${key}<span><i style="width:14px;height:10px;background:rgba(82,97,181,.25);display:inline-block"></i>RELOCATED ANGLE</span></div>`;
 }
-function agSync(){const el=document.getElementById('aspectgrid');if(el)el.hidden=!(tab==='chart'&&el.innerHTML);}
+/* Compact aspect grid as SVG: sits in the chart card's bottom-left corner and goes into the saved image.
+   Colours are literal (no CSS variables) so the same markup renders when drawn onto a canvas. */
+const AG_COL={line:'#293137',diag:'#121B21',diagLine:'#5B6368',ang:'rgba(82,97,181,.10)',text:'#EEF1F4',orb:'#93999E',
+  Trine:'#B2BFF0',Sextile:'#B2BFF0',Conjunct:'#FFC67D',Square:'#D4654E',Opposite:'#D4654E'};
+function aspectGridSVG(ch,cell,opts){
+  opts=opts||{};const B=gridBodies(ch),N=B.length,c=cell,orbs=c>=(opts.orbMin||30),S=N*c;
+  const FG="'Noto Sans Symbols','Noto Sans Symbols 2','Segoe UI Symbol','DejaVu Sans',sans-serif",FM="'JetBrains Mono',ui-monospace,monospace";
+  const gy=orbs?c*0.42:c*0.5,gs=c*(orbs?0.44:0.52),os=Math.max(5,c*0.24);
+  let E='';
+  for(let r=0;r<N;r++)for(let k=0;k<=r;k++){
+    const x=k*c,y=r*c,X=B[k],Y=B[r];
+    if(k===r){
+      E+=`<rect x="${x}" y="${y}" width="${c}" height="${c}" fill="${AG_COL.diag}" stroke="${AG_COL.diagLine}" stroke-width="1"><title>${Y.name}</title></rect>`;
+      E+=Y.angle?`<text x="${x+c/2}" y="${y+c/2}" text-anchor="middle" dominant-baseline="central" font-family="${FM}" font-weight="600" font-size="${(c*0.3).toFixed(1)}" fill="${AG_COL.text}">${Y.ab}</text>`
+                :`<text x="${x+c/2}" y="${y+c/2}" text-anchor="middle" dominant-baseline="central" font-family="${FG}" font-size="${(c*0.56).toFixed(1)}" fill="${Y.color}">${Y.glyph}</text>`;
+      continue;
+    }
+    if(X.angle&&Y.angle)continue;
+    const a=gridAspect(X,Y),ang=X.angle||Y.angle;
+    const t=a?`<title>${X.name} ${a.aspect.toLowerCase()} ${Y.name}, orb ${fmtOrb(a.orb)}</title>`:'';
+    E+=`<rect x="${x}" y="${y}" width="${c}" height="${c}" fill="${ang?AG_COL.ang:'none'}" stroke="${AG_COL.line}" stroke-width="1">${t}</rect>`;
+    if(!a)continue;
+    E+=`<text x="${x+c/2}" y="${(y+gy).toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-family="${FG}" font-size="${gs.toFixed(1)}" fill="${AG_COL[a.aspect]}" pointer-events="none">${ASPECT_GLYPH[a.aspect]}︎</text>`;
+    if(orbs)E+=`<text x="${x+c/2}" y="${(y+c*0.78).toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-family="${FM}" font-size="${os.toFixed(1)}" fill="${AG_COL.orb}" pointer-events="none">${fmtOrb(a.orb)}</text>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${S+1}" height="${S+1}" viewBox="-0.5 -0.5 ${S+1} ${S+1}" role="img" aria-label="Aspect grid for the planets and the relocated Ascendant and Midheaven">${E}</svg>`;
+}
+// Largest cell size (px) for which the staircase grid, anchored at (x0, y1) = its bottom-left corner,
+// stays clear of the wheel's circle (centre cx,cy radius R) and below the circle's horizontal midline.
+function fitGridCell(x0,y1,cx,cy,R,lo,hi){
+  const N=12;
+  const clear=c=>{
+    if(y1-N*c<cy+R*0.12)return false;                     // keep clear of the ASC label row
+    for(let r=0;r<N;r++){
+      const ax=x0,bx=x0+(r+1)*c,ay=y1-(N-r)*c,by=ay+c;
+      const px=Math.max(ax,Math.min(cx,bx)),py=Math.max(ay,Math.min(cy,by));
+      if(Math.hypot(px-cx,py-cy)<R)return false;
+    }
+    return true;
+  };
+  for(let c=hi;c>=lo;c--)if(clear(c))return c;
+  return 0;
+}
+// Circle of the wheel's outer ring inside an element box (viewBox -24 -24 448 448, ring r=190 at 200,200).
+function wheelCircle(box){const s=Math.min(box.w,box.h)/448;return {cx:box.x+box.w/2,cy:box.y+box.h/2,R:190*s+6*s+4};}
+let agCorner={cell:0};
+function placeCornerGrid(){
+  const host=document.getElementById('agcorner'),card=document.getElementById('chartcard'),wh=document.getElementById('wheel');
+  if(!host)return;
+  if(!lastChart||card.hidden||isPhone()){host.hidden=true;host.innerHTML='';agCorner.cell=0;agSync();return;}
+  const cr=card.getBoundingClientRect(),wr=wh.getBoundingClientRect();
+  const circ=wheelCircle({x:wr.left-cr.left,y:wr.top-cr.top,w:wr.width,h:wr.height});
+  const pad=14,cell=fitGridCell(pad,cr.height-pad,circ.cx,circ.cy,circ.R,16,40);
+  agCorner.cell=cell;
+  if(!cell){host.hidden=true;host.innerHTML='';}
+  else{host.innerHTML=aspectGridSVG(lastChart,cell);host.hidden=false;}
+  agSync();
+}
+function agSync(){const el=document.getElementById('aspectgrid');if(el)el.hidden=!(tab==='chart'&&el.innerHTML&&!agCorner.cell);}
 function renderChartKey(){
   document.getElementById('chartkey').innerHTML=
     `<div class="keygrp"><span class="label-s">Planets</span><div class="keygrid">`+
       Object.keys(PMETA).map(n=>`<span><span class="glyph" style="color:${PMETA[n].color}">${PMETA[n].glyph}</span>${n}</span>`).join('')+`</div></div>`+
     `<div class="keygrp"><span class="label-s">Signs</span><div class="keygrid signs">`+
       SIGNS.map((n,i)=>`<span><span class="glyph" style="color:var(--s300);font-size:14px">${SIGN_GLYPH[i]}</span>${n}</span>`).join('')+`</div></div>`+
-    `<div class="keyrow"><span><i style="background:var(--s100)"></i>ANGLES</span><span><i style="background:var(--i300)"></i>FLOWING ASPECT</span><span><i style="background:var(--e500)"></i>HARD ASPECT</span></div>`;
+    `<div class="keyrow"><span><i style="background:var(--s100)"></i>ANGLES</span><span><i style="background:var(--i300)"></i>FLOWING ASPECT</span><span><i style="background:var(--e500)"></i>HARD ASPECT</span>`+CHART_ASPECTS.map(a=>`<span><b class="glyph" style="font-size:14px;letter-spacing:0;color:${aspectTone(a.name)}">${ASPECT_GLYPH[a.name]}\ufe0e</b>${a.name.toUpperCase()}</span>`).join('')+`</div>`;
 }
 function renderChart(){
   const host=chartRead;if(!host)return;
@@ -1947,7 +2008,7 @@ function renderChart(){
     host.innerHTML=`<div class="emptyart"><span class="eyebrow">No city yet</span><h3>Your chart, moved to any city</h3>
       <p class="body dim">Search a city above. Your natal chart is re-housed for it and read in the corpus v${CORPUS_VERSION} order: internal evaluation, a daily life portrait, the Ascendant and Midheaven, aspects to the angles and planets in houses.</p>
       <p class="small">You can also open a chart from any city card in Top Ten or My List.</p></div>`;
-    renderWheel(null);document.getElementById('aspectgrid').innerHTML='';agSync();rh.hidden=true;we.hidden=false;document.getElementById('shotBtn').disabled=true;chartGen++;updateSheetSub();return;
+    renderWheel(null);document.getElementById('aspectgrid').innerHTML='';lastChart=null;placeCornerGrid();rh.hidden=true;we.hidden=false;document.getElementById('shotBtn').disabled=true;chartGen++;updateSheetSub();return;
   }
   const p=chartPlace,ch=relocatedChart(p.lat,p.lng),r=corpusAt(p.lat,p.lng),cfgs=chartConfigs(ch,r);
   const cur=curatedFor(p),region=cur?cur.region:regionLabel(p);
@@ -1969,7 +2030,7 @@ function renderChart(){
     body.hidden=!open;b.setAttribute('aria-expanded',String(open));
   }));
   renderWheel(ch);
-  document.getElementById('aspectgrid').innerHTML=aspectGridHTML(ch);agSync();
+  document.getElementById('aspectgrid').innerHTML=aspectGridHTML(ch);lastChart=ch;requestAnimationFrame(placeCornerGrid);
   rh.hidden=false;document.getElementById('rehousedCity').textContent=p.n;we.hidden=true;document.getElementById('shotBtn').disabled=false;
   document.getElementById('wheel').setAttribute('aria-label',`Relocation chart wheel for ${p.n}. Ascendant ${fmtLon(ch.angles.ASC)}, Midheaven ${fmtLon(ch.angles.MC)}.`);
   const gen=++chartGen;
@@ -2007,8 +2068,8 @@ async function saveChartImage(){
     svg.removeAttribute('style');svg.removeAttribute('class');
     const css=await wheelFonts();
     if(css){const st=document.createElementNS('http://www.w3.org/2000/svg','style');st.textContent=css;svg.insertBefore(st,svg.firstChild);}
-    const svgURL=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));
-    let img;try{img=await loadImg(svgURL);}finally{URL.revokeObjectURL(svgURL);}
+    const toImg=async str=>{const u=URL.createObjectURL(new Blob([str],{type:'image/svg+xml'}));try{return await loadImg(u);}finally{URL.revokeObjectURL(u);}};
+    const img=await toImg(new XMLSerializer().serializeToString(svg));
     try{await document.fonts.ready;}catch(e){}
 
     const S=3,W=600,PAD=32,HEAD=112,FOOT=40,WH=W-PAD*2,H=HEAD+WH+FOOT;  // CSS px, drawn at 3x
@@ -2025,9 +2086,17 @@ async function saveChartImage(){
     g.fillStyle=v('--s300');g.font=`400 14px ${v('--f-body')}`;
     g.fillText([place.slice(1).join(', '),`${BIRTH.name}: ${birthLine(' / ')}`].filter(Boolean).join('  ·  '),PAD,PAD+72);
     g.drawImage(img,PAD,HEAD,WH,WH);
+    if(lastChart){                                             // aspect grid in the bottom-left corner, clear of the wheel
+      const circ=wheelCircle({x:PAD,y:HEAD,w:WH,h:WH}),gx=12,gy=HEAD+WH+6;
+      const cell=fitGridCell(gx,gy,circ.cx,circ.cy,circ.R,10,40);
+      if(cell){
+        let gsvg=aspectGridSVG(lastChart,cell,{orbMin:16});
+        if(css)gsvg=gsvg.replace('>',`><style>${css}</style>`);
+        const gi=await toImg(gsvg);g.drawImage(gi,gx,gy-gi.height,gi.width,gi.height);
+      }
+    }
     g.fillStyle=v('--s500');g.font=`500 11px ${v('--f-mono')}`;
-    g.fillText('ECLIPTICA',PAD,H-PAD/2-4);
-    g.textAlign='right';g.fillText(`${chartPlace.lat.toFixed(2)}°, ${chartPlace.lng.toFixed(2)}°`,W-PAD,H-PAD/2-4);
+    g.textAlign='right';g.fillText(`ECLIPTICA  /  ${chartPlace.lat.toFixed(2)}°, ${chartPlace.lng.toFixed(2)}°`,W-PAD,H-PAD/2-4);
 
     const blob=await new Promise(ok=>cv.toBlob(ok,'image/png'));
     const name=`ecliptica-chart-${deaccent(chartPlace.n).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'city'}.png`;
@@ -2039,6 +2108,7 @@ async function saveChartImage(){
   }finally{btn.removeAttribute('aria-busy');}
 }
 document.getElementById('shotBtn').addEventListener('click',saveChartImage);
+try{new ResizeObserver(()=>{if(tab==='chart')placeCornerGrid();}).observe(document.getElementById('chartcard'));}catch(e){window.addEventListener('resize',()=>{if(tab==='chart')placeCornerGrid();});}
 const CHART_KEY='astro:chart:city';
 (function initChart(){
   const inp=document.getElementById('chartInput'),sug=document.getElementById('chartSug');
