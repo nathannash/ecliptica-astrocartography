@@ -189,6 +189,8 @@ body.mapopen{overflow:hidden}
 /* relocation chart card */
 .chartcard{position:relative;background:var(--void);border:1px solid var(--s800);padding:28px;display:flex;justify-content:center}
 #wheel{display:block;width:100%;max-width:800px;max-height:calc(100vh - 330px);height:auto}
+.agcorner{position:absolute;left:14px;bottom:14px;z-index:4;line-height:0}
+.agcorner svg{display:block}
 .chartctrls{position:absolute;top:12px;right:12px;z-index:5;display:flex;flex-direction:column;gap:8px}
 .ctrl:disabled{opacity:.4;cursor:not-allowed}
 .ctrl:disabled:hover{background:var(--s900)}
