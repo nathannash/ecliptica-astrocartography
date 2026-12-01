@@ -1300,7 +1300,7 @@ function setTab(t){
   viewTitle.textContent=VIEW_TITLE[t];document.getElementById('viewCap').textContent=VIEW_CAP[t];sheetTitle.textContent=VIEW_TITLE[t];sideEl.setAttribute('aria-label',VIEW_TITLE[t]);
   Object.entries(panels).forEach(([k,el])=>el.hidden=k!==t);
   const isChart=(t==='chart');
-  mapcard.hidden=isChart;chartcardEl.hidden=!isChart;legendEl.hidden=isChart;chartkeyEl.hidden=!isChart;
+  mapcard.hidden=isChart;chartcardEl.hidden=!isChart;legendEl.hidden=isChart;chartkeyEl.hidden=!isChart;agSync();
   featuredLayer.style('display',t==='featured'?null:'none');
   customLayer.style('display',t==='custom'?null:'none');
   compareLayer.style('display',t==='compare'?null:'none');
@@ -1896,6 +1896,41 @@ function wirePortrait(){
   t.onclick=()=>{const open=m.hidden;m.hidden=!open;t.setAttribute('aria-expanded',String(open));t.textContent=open?'Show less':'Read the full portrait';};
 }
 const chartRead=document.getElementById('chartRead');
+// ---- aspect grid (aspectarian) ----
+// Natal planet pairs use the chart's Lilly orbs; ASC and MC are the relocated angles (orb 5°).
+const ASPECT_GLYPH={Conjunct:'☌',Sextile:'⚹',Square:'□',Trine:'△',Opposite:'☍'};
+function aspectTone(a){return a==='Trine'||a==='Sextile'?'var(--i300)':a==='Conjunct'?'var(--c300)':'var(--e500)';}
+function fmtOrb(o){const d=Math.floor(o),m=Math.round((o-d)*60);return m===60?`${d+1}°00′`:`${d}°${String(m).padStart(2,'0')}′`;}
+function gridAspect(A,B){
+  const s=separation(A.lon,B.lon),allow=allowedOrb(A.key,B.key);let best=null;
+  CHART_ASPECTS.forEach(a=>{const o=Math.abs(s-a.angle);if(o<=allow&&(!best||o<best.orb))best={aspect:a.name,orb:o};});
+  return best;
+}
+function aspectGridHTML(ch){
+  const bodies=ch.planets.map(p=>({name:p.name,key:p.name,lon:p.lon,glyph:PMETA[p.name].glyph,color:PMETA[p.name].color}))
+    .concat([{name:'Ascendant',key:'ANGLE',lon:ch.angles.ASC,ab:'ASC',angle:true},{name:'Midheaven',key:'ANGLE',lon:ch.angles.MC,ab:'MC',angle:true}]);
+  const N=bodies.length;let H='',count=0;
+  for(let r=0;r<N;r++){
+    for(let c=0;c<N;c++){
+      const pos=`grid-row:${r+1};grid-column:${c+1}`;
+      if(c>r)continue;
+      const B=bodies[r];
+      if(c===r){H+=`<div class="c d" style="${pos}" title="${B.name}">`+(B.angle?`<span class="ab">${B.ab}</span>`:`<span class="glyph" style="color:${B.color}" aria-hidden="true">${B.glyph}</span>`)+`</div>`;continue;}
+      const A=bodies[c];
+      if(A.angle&&B.angle){H+=`<div class="c e" style="${pos}"></div>`;continue;}   // ASC–MC: set by the houses, not an aspect
+      const x=gridAspect(A,B),ang=(A.angle||B.angle)?' ang':'';
+      if(!x){H+=`<div class="c${ang}" style="${pos}"></div>`;continue;}
+      count++;
+      const lab=`${A.name} ${x.aspect.toLowerCase()} ${B.name}, orb ${fmtOrb(x.orb)}`;
+      H+=`<div class="c${ang}" style="${pos}" title="${lab}" role="img" aria-label="${lab}"><span class="ap" style="color:${aspectTone(x.aspect)}">${ASPECT_GLYPH[x.aspect]}︎</span><span class="ob">${fmtOrb(x.orb)}</span></div>`;
+    }
+  }
+  const key=CHART_ASPECTS.map(a=>`<span><b style="color:${aspectTone(a.name)}">${ASPECT_GLYPH[a.name]}︎</b>${a.name.toUpperCase()}</span>`).join('');
+  return `<div class="aghead"><span class="label-s">Aspect grid</span><span class="eyebrow">${count} aspects / Lilly orbs / angles 5°</span></div>`+
+    `<div class="agwrap"><div class="ag" style="--agn:${N}" role="group" aria-label="Aspect grid: aspects between planets and the relocated Ascendant and Midheaven">${H}</div></div>`+
+    `<div class="agkey">${key}<span><i style="width:14px;height:10px;background:rgba(82,97,181,.25);display:inline-block"></i>RELOCATED ANGLE</span></div>`;
+}
+function agSync(){const el=document.getElementById('aspectgrid');if(el)el.hidden=!(tab==='chart'&&el.innerHTML);}
 function renderChartKey(){
   document.getElementById('chartkey').innerHTML=
     `<div class="keygrp"><span class="label-s">Planets</span><div class="keygrid">`+
@@ -1912,7 +1947,7 @@ function renderChart(){
     host.innerHTML=`<div class="emptyart"><span class="eyebrow">No city yet</span><h3>Your chart, moved to any city</h3>
       <p class="body dim">Search a city above. Your natal chart is re-housed for it and read in the corpus v${CORPUS_VERSION} order: internal evaluation, a daily life portrait, the Ascendant and Midheaven, aspects to the angles and planets in houses.</p>
       <p class="small">You can also open a chart from any city card in Top Ten or My List.</p></div>`;
-    renderWheel(null);rh.hidden=true;we.hidden=false;document.getElementById('shotBtn').disabled=true;chartGen++;updateSheetSub();return;
+    renderWheel(null);document.getElementById('aspectgrid').innerHTML='';agSync();rh.hidden=true;we.hidden=false;document.getElementById('shotBtn').disabled=true;chartGen++;updateSheetSub();return;
   }
   const p=chartPlace,ch=relocatedChart(p.lat,p.lng),r=corpusAt(p.lat,p.lng),cfgs=chartConfigs(ch,r);
   const cur=curatedFor(p),region=cur?cur.region:regionLabel(p);
@@ -1923,6 +1958,7 @@ function renderChart(){
   H+=`<section class="sec">${shdr('Daily life portrait',`<span id="portraitWords">${paras.reduce((s,x)=>s+wc(x),0)} words</span>`)}<div id="portrait" class="sec">${portraitInner(paras)}</div></section>`;
   H+=angleSection('ASC',ch,r);
   H+=angleSection('MC',ch,r);
+  H+=`<section class="sec agphone">${aspectGridHTML(ch)}</section>`;
   H+=`<div class="sec" style="gap:8px">`+accordion('accAspects','Aspects to angles',aspectsSummary(r),aspectsSection(r))+
      accordion('accHouses','Planets in houses',housesSummary(ch),housesSection(r,ch))+`</div>`;
   H+=`<p class="small">Sections follow the corpus’s suggested output order, and the portrait follows its Synthesis Rules. Placidus houses; configurations use the chart’s Lilly orbs (quincunx ${C_QUINCUNX_ORB}°, our convention). Rulers are read through Planets in Houses until the corpus adds ruler modules.</p>`;
@@ -1933,6 +1969,7 @@ function renderChart(){
     body.hidden=!open;b.setAttribute('aria-expanded',String(open));
   }));
   renderWheel(ch);
+  document.getElementById('aspectgrid').innerHTML=aspectGridHTML(ch);agSync();
   rh.hidden=false;document.getElementById('rehousedCity').textContent=p.n;we.hidden=true;document.getElementById('shotBtn').disabled=false;
   document.getElementById('wheel').setAttribute('aria-label',`Relocation chart wheel for ${p.n}. Ascendant ${fmtLon(ch.angles.ASC)}, Midheaven ${fmtLon(ch.angles.MC)}.`);
   const gen=++chartGen;
