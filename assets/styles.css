@@ -376,6 +376,13 @@ h3.cardhead{margin:0;font-family:var(--f-display);font-size:24px;line-height:32p
 .mtoc a{display:flex;gap:12px;align-items:center;min-height:40px;padding-left:12px;border-left:2px solid var(--s800);color:var(--s300);text-decoration:none;font-size:15px;font-weight:500}
 .mtoc a:hover{color:var(--s100);border-left-color:var(--s500)}
 .mtoc a span{font-family:var(--f-mono);font-size:11px;color:var(--s400)}
+.mcall .btn{align-self:flex-start}
+.mtocm,.mcallm{display:none}
+.mtocm{gap:8px;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}
+.mtocm::-webkit-scrollbar{display:none}
+.mtocm a{flex:none;display:flex;align-items:center;min-height:36px;padding:0 16px;border:1.5px solid var(--i300);border-radius:999px;color:var(--i300);text-decoration:none;font-size:14px;font-weight:500;white-space:nowrap}
+.mtocm a:hover{background:var(--i900)}
+.mcallm .btn{align-self:stretch;justify-content:center}
 .mmain{flex:1 1 0;min-width:0;max-width:880px;display:flex;flex-direction:column;gap:56px}
 .msec{display:flex;flex-direction:column;gap:20px;scroll-margin-top:calc(var(--bar) + 24px)}
 .mhead{display:flex;flex-direction:column;gap:8px;border-bottom:1.5px solid var(--s100);padding-bottom:12px}
@@ -537,6 +544,7 @@ select.input{appearance:none;-webkit-appearance:none;padding-right:44px;backgrou
   .pane{position:static;flex-basis:100%}
   .side{max-width:none;flex-basis:100%}
   .mtoc{display:none}
+  .mtocm,.mcallm{display:flex}
   svg.map{max-height:none}
   #wheel{max-height:none}
 }
