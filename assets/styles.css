@@ -277,15 +277,6 @@ h3.cardhead{margin:0;font-family:var(--f-display);font-size:24px;line-height:32p
 .body{margin:0;font-size:16px;line-height:24px;text-wrap:pretty}
 .body.dim{color:var(--s200)}
 .small{margin:0;font-size:14px;line-height:20px;color:var(--s400);text-wrap:pretty}
-.radar{margin:8px 0 0;display:flex;flex-direction:column;gap:8px}
-.radar svg{width:100%;height:auto;display:block}
-.radar .rl{font-family:var(--f-body);font-size:11px;font-weight:500;fill:var(--s300)}
-.radar figcaption{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:center;font-size:12px;line-height:16px}
-.radar figcaption>span{display:flex;align-items:center;gap:8px}
-.radar .dim{color:var(--s400)}
-.radar .sm{font-size:11px}
-.radar i.natal{width:22px;border-top:2px dashed var(--i300)}
-.radar i.reloc{width:12px;height:12px;background:rgba(3,152,81,.3);box-shadow:inset 0 0 0 2px var(--a500)}
 .callout{display:flex;flex-direction:column;gap:4px;padding:12px;background:var(--void)}
 .callout b{font-size:16px;line-height:24px;font-weight:600}
 .callout .label-s.pos{color:var(--a600)}
