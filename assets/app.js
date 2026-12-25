@@ -588,32 +588,6 @@ function fieldRow(k,r){
   return `<span>${C.label}</span><span class="track">${flat?'':`<i style="width:${w.toFixed(1)}%;background:${d>=0?'var(--a600)':'var(--e500)'}"></i>`}</span>`+
     `<span class="val${flat?' base':d<0?' vneg':''}">${shown}</span>`;
 }
-// Radar of the nine livability fields (design board 14): rings 1–5, natal baseline 1.50 dashed,
-// the relocated chart filled. Values below 0 sit at the centre; dots mark fields off the baseline.
-const RADAR_SHORT={career:'Career',friendship_family:'Friendship',love_romance:'Love',optimism_opportunity:'Optimism',
-  communication_language:'Communication',education:'Education',culture_creativity:'Culture',inspiration:'Inspiration',resources_stability:'Resources'};
-function fieldRadar(r,place){
-  const cx=196,cy=138,U=20,N=FIT_KEYS.length,f=n=>n.toFixed(1);
-  const pt=(i,v)=>{const a=(-90+i*360/N)*RAD,rr=Math.max(0,Math.min(C_HI,v))*U;return [cx+rr*Math.cos(a),cy+rr*Math.sin(a)];};
-  const poly=v=>FIT_KEYS.map((k,i)=>pt(i,typeof v==='function'?v(k):v).map(f).join(',')).join(' ');
-  let rings='';for(let v=C_HI;v>=1;v--)rings+=`<polygon points="${poly(v)}"/>`;
-  const spokes=FIT_KEYS.map((k,i)=>{const [x,y]=pt(i,C_HI);return `M${cx} ${cy} L${f(x)} ${f(y)}`;}).join(' ');
-  const dots=FIT_KEYS.map((k,i)=>{const v=r.fields[k],d=v-C_BASELINE;if(Math.abs(d)<0.005)return '';
-    const [x,y]=pt(i,v);return `<circle cx="${f(x)}" cy="${f(y)}" r="3" fill="${d>0?'var(--a500)':'var(--e500)'}"/>`;}).join('');
-  const labels=FIT_KEYS.map((k,i)=>{const a=(-90+i*360/N)*RAD,x=cx+112*Math.cos(a),y=cy+112*Math.sin(a)+4,dx=x-cx;
-    const anc=Math.abs(dx)<12?'middle':dx>0?'start':'end',yy=Math.abs(dx)<12?(y<cy?y-4:y+8):y;
-    return `<text x="${f(x)}" y="${f(yy)}" text-anchor="${anc}">${RADAR_SHORT[k]}</text>`;}).join('');
-  const where=place?htm(place):'this place';
-  const ranked=FIT_KEYS.slice().sort((a,b)=>r.fields[b]-r.fields[a]).map(k=>`${CATEGORIES[k].label.replace(/&/g,'and')} ${r.fields[k].toFixed(2)}`).join(', ');
-  return `<figure class="radar"><svg viewBox="0 0 392 270" role="img" aria-label="Radar of the nine livability fields on a 0 to 5 scale. Your natal baseline is 1.50 in every field. Relocated to ${where}: ${ranked}.">`+
-    `<g fill="none" stroke="var(--s800)" stroke-width="1">${rings}<path d="${spokes}"/></g>`+
-    `<polygon points="${poly(k=>r.fields[k])}" fill="var(--a600)" fill-opacity="0.3" stroke="var(--a500)" stroke-width="2" stroke-linejoin="round"/>`+
-    `<polygon points="${poly(C_BASELINE)}" fill="none" stroke="var(--i300)" stroke-width="1.5" stroke-dasharray="4 3" stroke-linejoin="round"/>`+
-    `<g stroke="var(--s900)" stroke-width="1.2">${dots}</g>`+
-    `<g class="rl">${labels}</g></svg>`+
-    `<figcaption><span><i class="natal" aria-hidden="true"></i>Natal <span class="mono dim">1.50</span></span>`+
-    `<span><i class="reloc" aria-hidden="true"></i>Relocated <span class="mono dim">${where}</span></span><span class="mono dim sm">SCALE 0–5</span></figcaption></figure>`;
-}
 function fieldRows(keys,r){return `<div class="fields">${keys.map(k=>fieldRow(k,r)).join('')}</div>`;}
 function bestCallout(r){
   return `<div class="callout"><span class="label-s ${r.best.length?'pos':''}">Best suited${r.lowConf?' / low confidence':''}</span><b>${bestText(r)}</b></div>`;
@@ -1825,7 +1799,6 @@ function evalBlock(r,ch,p){
     <p class="body">${rationale}</p>
     <p class="small">Suggested score ${r.score10.toFixed(1)} / 10 (${lab}), ${signed(r.overall,2)} on the −2 to +5 scale.</p>
     ${fieldRows(FIT_KEYS,r)}
-    ${fieldRadar(r,p.n)}
     ${bestCallout(r)}
     <div class="callout"><span class="label-s">Confidence</span><b>${cap(conf)}: ${why}.</b></div>
     <span class="label-s" style="padding-top:4px">Activation / 0–5, not a fit score</span>
