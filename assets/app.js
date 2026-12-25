@@ -619,7 +619,7 @@ function bestCallout(r){
   return `<div class="callout"><span class="label-s ${r.best.length?'pos':''}">Best suited${r.lowConf?' / low confidence':''}</span><b>${bestText(r)}</b></div>`;
 }
 function fieldsBlock(r,place){
-  return `<div class="sec"><div class="sechead"><span>Livability fields</span><span>Baseline 1.50</span></div>${fieldRows(FIT_KEYS,r)}${fieldRadar(r,place)}${bestCallout(r)}</div>`+
+  return `<div class="sec"><div class="sechead"><span>Livability fields</span><span>Baseline 1.50</span></div>${fieldRows(FIT_KEYS,r)}${bestCallout(r)}</div>`+
     `<div class="sec"><div class="sechead"><span>Activation</span><span>0–5 / not a fit score</span></div>${fieldRows(ACT_KEYS,r)}</div>`;
 }
 function catBreakdown(lat,lng,title,R){return fieldsBlock(R||corpusAt(lat,lng));}
